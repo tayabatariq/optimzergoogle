@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Google Sign-In - Professional UI</title>
+ <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <header>Business Dashboard</header>
+
+  <div class="container">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <!-- Google button -->
+      <div class="google-btn">
+        <div id="g_id_onload"
+          data-client_id="172375120106-rbe660pd30f1rgcp7qmhokikdg1lqei4.apps.googleusercontent.com"
+          data-callback="handleCredentialResponse"
+          data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin" data-type="standard" data-size="large"></div>
+      </div>
+
+      <!-- User Info -->
+      <div id="user-info" class="user-info">
+        <div class="profile">
+          <img id="user-pic" class="avatar" src="" alt="avatar" />
+          <div>
+            <div id="user-name" class="name"></div>
+            <div id="user-email" class="email"></div>
+          </div>
+        </div>
+        <button id="signout">Sign out</button>
+
+        <!-- Business Info -->
+        <div id="business-info"></div>
+      </div>
+    </aside>
+
+    <!-- Right Content -->
+    <main class="content">
+      <p>Welcome! Please sign in with Google to view your business information.</p>
+    </main>
+  </div>
+
+<script>
+  function handleCredentialResponse(response) {
+    const id_token = response.credential;
+
+    fetch("http://localhost:5000/verify-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: id_token }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          showUserInfo(data.user, data.business);
+
+          // ✅ Ab Google Business ka live data bhi fetch karo
+          fetch(`http://localhost:5000/business-data/${data.user.email}`)
+            .then(res => res.json())
+            .then(gbp => {
+              if (gbp.success) {
+                showGoogleBusinessData(gbp.accounts);
+              }
+            });
+        } else {
+          alert("Token verification failed!");
+        }
+      });
+  }
+
+  function showUserInfo(user, business) {
+    if (!user) return;
+
+    document.getElementById('user-pic').src = user.picture || '';
+    document.getElementById('user-name').textContent = user.name || 'No name';
+    document.getElementById('user-email').textContent = user.email || '';
+    document.getElementById('user-info').style.display = 'block';
+    document.querySelector('.g_id_signin').style.display = 'none';
+
+    const businessDiv = document.getElementById("business-info");
+    if (business) {
+      businessDiv.innerHTML = `
+        <div class="section">
+          <h2>About</h2>
+          <p>${business.description}</p>
+        </div>
+        <div class="section">
+          <h2>Posts</h2>
+          <ul>${business.posts.map(p => `<li><b>${p.title}</b>: ${p.content}</li>`).join("")}</ul>
+        </div>
+        <div class="section">
+          <h2>Reviews</h2>
+          <ul>${business.reviews.map(r => `<li class="review"><b>${r.user}</b> ⭐${r.rating}<br>${r.comment}</li>`).join("")}</ul>
+        </div>
+        <div class="section">
+          <h2>Hours</h2>
+          <ul>${Object.entries(business.hours).map(([day,time]) => `<li><b>${day}:</b> ${time}</li>`).join("")}</ul>
+        </div>
+        <div class="section">
+          <h2>Services</h2>
+          <ul>${business.services.map(s => `<li>${s}</li>`).join("")}</ul>
+        </div>
+      `;
+    }
+  }
+
+  // ✅ New function: Google Business Profile data show karne ke liye
+  function showGoogleBusinessData(accounts) {
+    const businessDiv = document.getElementById("business-info");
+    businessDiv.innerHTML += `
+      <div class="section">
+        <h2>Google Business Accounts</h2>
+        <ul>
+          ${accounts.map(acc => `<li><b>${acc.accountName}</b> - ${acc.name}</li>`).join("")}
+        </ul>
+      </div>
+    `;
+  }
+
+  document.getElementById('signout').addEventListener('click', () => {
+    document.getElementById('user-info').style.display = 'none';
+    document.querySelector('.g_id_signin').style.display = 'block';
+    document.getElementById("business-info").innerHTML = "";
+  });
+</script>
+
+</body>
+</html>
